@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>Süpürge Paneli</title>
+<style>
+  :root {
+    --bg:#0e1116; --panel:#171b22; --line:#242a33;
+    --ink:#e8ecf1; --dim:#8b95a3;
+    --go:#2fbf71; --warn:#f0a500; --danger:#e5484d; --blue:#3b82f6; --joy:#2a3444;
+    --radius:14px;
+  }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  body {
+    font-family:system-ui,-apple-system,"Segoe UI",sans-serif;
+    background:var(--bg); color:var(--ink); margin:0;
+    padding:1rem 1rem calc(1rem + env(safe-area-inset-bottom));
+    display:flex; justify-content:center;
+  }
+  .wrap { max-width:460px; width:100%; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:var(--radius); padding:1.1rem; margin-bottom:0.9rem; }
+  h1 { font-size:0.78rem; letter-spacing:0.12em; text-transform:uppercase; color:var(--dim); margin:0 0 0.9rem; font-weight:600; }
+
+  .battery { font-size:2.6rem; font-weight:700; line-height:1; font-variant-numeric:tabular-nums; }
+  .stale { color:var(--warn); font-size:0.72rem; margin-left:0.5rem; vertical-align:middle; }
+  .row { display:flex; justify-content:space-between; gap:1rem; padding:0.32rem 0; font-size:0.88rem; border-bottom:1px solid var(--line); }
+  .row:last-child { border-bottom:none; }
+  .row span:first-child { color:var(--dim); }
+
+  button { font:inherit; border:none; border-radius:10px; padding:0.75rem; color:#fff; cursor:pointer; font-weight:600; }
+  button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+  button:disabled { opacity:0.4; cursor:not-allowed; }
+  .buttons { display:flex; gap:0.5rem; margin-top:1rem; }
+  .buttons button { flex:1; }
+  #start { background:var(--go); } #stop { background:var(--danger); } #home { background:var(--blue); }
+  .ghost { background:transparent; border:1px solid var(--line); color:var(--dim); }
+
+  .estop { width:100%; background:var(--danger); font-size:1.05rem; padding:1rem; letter-spacing:0.05em; }
+
+  .joystick { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; max-width:270px; margin:0 auto; touch-action:none; }
+  .joystick button { aspect-ratio:1; background:var(--joy); font-size:1.5rem; padding:0; touch-action:none; user-select:none; transition:background 60ms; }
+  .joystick button.on { background:var(--blue); }
+  .jf { grid-area:1/2; } .jl { grid-area:2/1; } .jr { grid-area:2/3; } .jb { grid-area:3/2; }
+  .jstop { grid-area:2/2; background:var(--warn); font-size:1.2rem; }
+
+  .hint { font-size:0.76rem; color:var(--dim); text-align:center; margin:0.7rem 0 0; }
+  .lat { font-variant-numeric:tabular-nums; }
+
+  .record-controls { display:flex; gap:0.5rem; flex-wrap:wrap; margin-top:0.9rem; }
+  .record-controls button { flex:1 1 auto; }
+  input[type=text] {
+    flex:1 1 100%; padding:0.7rem; border-radius:10px; border:1px solid var(--line);
+    background:#0e1116; color:var(--ink); font:inherit;
+  }
+  #recBtn { background:var(--warn); } #recBtn.live { background:var(--danger); }
+  .save-btn { background:var(--go); }
+
+  .route-item { display:flex; justify-content:space-between; align-items:center; gap:0.6rem; padding:0.6rem 0; border-bottom:1px solid var(--line); }
+  .route-item:last-child { border-bottom:none; }
+  .route-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .route-name small { color:var(--dim); }
+  .route-item button { padding:0.5rem 0.8rem; background:var(--blue); font-size:0.85rem; }
+  .route-item .del { background:transparent; border:1px solid var(--line); color:var(--dim); }
+
+  .msg { margin-top:0.8rem; font-size:0.82rem; color:var(--dim); min-height:1.2rem; }
+  .msg.err { color:var(--danger); }
+  .msg.ok { color:var(--go); }
+  .empty { color:var(--dim); font-size:0.85rem; margin:0; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="card">
+    <h1>Süpürge</h1>
+    <div><span class="battery" id="battery">--%</span><span class="stale" id="stale"></span></div>
+    <div id="details" style="margin-top:0.8rem"></div>
+    <div class="buttons">
+      <button id="start">Başlat</button>
+      <button id="stop">Durdur</button>
+      <button id="home">Eve dön</button>
+    </div>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <div class="card">
+    <h1>Manuel sürüş</h1>
+    <div class="joystick" id="joystick">
+      <button class="jf" data-dir="forward" aria-label="İleri">▲</button>
+      <button class="jl" data-dir="left" aria-label="Sol">◀</button>
+      <button class="jstop" id="pause" aria-label="Duraklat">⏸</button>
+      <button class="jr" data-dir="right" aria-label="Sağ">▶</button>
+      <button class="jb" data-dir="backward" aria-label="Geri">▼</button>
+    </div>
+    <p class="hint">Yön tuşları veya WASD ile de sürebilirsin · gecikme <span class="lat" id="lat">--</span> ms</p>
+    <div class="buttons">
+      <button class="ghost" id="exitRemote">Uzaktan sürüşü kapat</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <h1>Rota kaydı</h1>
+    <div class="record-controls">
+      <button id="recBtn">⏺ Kaydet</button>
+      <button class="cancel-btn ghost" id="recCancel">Vazgeç</button>
+      <input type="text" id="routeName" placeholder="Rota adı — örn. mutfaktan_salona" maxlength="60">
+      <button class="save-btn" id="recSave">Rotayı kaydet</button>
+    </div>
+    <div class="msg" id="recStatus"></div>
+  </div>
+
+  <div class="card">
+    <h1>Kayıtlı rotalar</h1>
+    <div id="routeList"></div>
+    <div class="msg" id="playStatus"></div>
+  </div>
+
+  <button class="estop" id="estop">ACİL DUR</button>
+
+</div>
+
+<script>
+"use strict";
+
+const $ = (id) => document.getElementById(id);
+const HEARTBEAT_MS = 200;   // sunucudaki 600 ms zaman aşımına karşı 3 kat pay
+const POLL_MS = 2000;
+
+function post(path, body) {
+  return fetch(path, {
+    method: 'POST',
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+    keepalive: true
+  }).then(r => r.json()).catch(e => ({ ok: false, error: String(e) }));
+}
+
+function setMsg(el, text, kind) {
+  el.className = 'msg' + (kind ? ' ' + kind : '');
+  el.textContent = text || '';
+}
+
+/* ---------- Manuel sürüş ---------- */
+
+let activeDir = null;
+let heartbeat = null;
+let lastArm = 0;
+
+function armIfStale() {
+  const now = Date.now();
+  if (now - lastArm < 5000) return;
+  lastArm = now;
+  post('/api/arm');
+}
+
+function highlight(dir, on) {
+  const btn = document.querySelector(`.joystick button[data-dir="${dir}"]`);
+  if (btn) btn.classList.toggle('on', on);
+}
+
+function pressStart(dir) {
+  if (activeDir === dir) return;
+  if (activeDir) highlight(activeDir, false);
+  activeDir = dir;
+  highlight(dir, true);
+
+  const t0 = performance.now();
+  post('/api/drive', { direction: dir }).then(() => {
+    $('lat').textContent = Math.round(performance.now() - t0);
+  });
+
+  if (heartbeat) clearInterval(heartbeat);
+  heartbeat = setInterval(() => {
+    if (!activeDir) return;
+    post('/api/drive', { direction: activeDir });
+  }, HEARTBEAT_MS);
+}
+
+function pressEnd() {
+  if (heartbeat) { clearInterval(heartbeat); heartbeat = null; }
+  if (!activeDir) return;
+  highlight(activeDir, false);
+  activeDir = null;
+  post('/api/drive', { direction: null }).then(refreshState);
+}
+
+const joystick = $('joystick');
+joystick.addEventListener('pointerover', armIfStale);
+
+joystick.querySelectorAll('button[data-dir]').forEach(btn => {
+  const dir = btn.dataset.dir;
+  btn.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    // Parmak tuştan kaysa bile olayları bu tuş almaya devam eder:
+    // "bırakma" sinyali kaybolmaz, süpürge sürüklenip kalmaz.
+    try { btn.setPointerCapture(e.pointerId); } catch (_) {}
+    pressStart(dir);
+  });
+  btn.addEventListener('pointerup', (e) => { e.preventDefault(); pressEnd(); });
+  btn.addEventListener('pointercancel', pressEnd);
+  btn.addEventListener('lostpointercapture', pressEnd);
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
+});
+
+const KEYMAP = {
+  ArrowUp: 'forward', ArrowDown: 'backward', ArrowLeft: 'left', ArrowRight: 'right',
+  w: 'forward', s: 'backward', a: 'left', d: 'right',
+  W: 'forward', S: 'backward', A: 'left', D: 'right'
+};
+document.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  const dir = KEYMAP[e.key];
+  if (!dir || e.repeat) return;
+  e.preventDefault();
+  armIfStale();
+  pressStart(dir);
+});
+document.addEventListener('keyup', (e) => {
+  if (KEYMAP[e.key]) pressEnd();
+});
+
+// Sekme arkaya alınır, kapanır veya odak kaybolursa hemen bırak.
+document.addEventListener('visibilitychange', () => { if (document.hidden) pressEnd(); });
+window.addEventListener('blur', pressEnd);
+window.addEventListener('pagehide', () => {
+  if (activeDir) navigator.sendBeacon('/api/drive', new Blob(
+    [JSON.stringify({ direction: null })], { type: 'application/json' }
+  ));
+});
+
+$('pause').addEventListener('click', async () => {
+  pressEnd();
+  await post('/api/pause');
+  refreshState();
+});
+
+$('exitRemote').addEventListener('click', async () => {
+  pressEnd();
+  const j = await post('/api/exit_remote');
+  setMsg($('msg'), j.ok ? 'Uzaktan sürüş kapatıldı' : j.error, j.ok ? 'ok' : 'err');
+});
+
+$('estop').addEventListener('click', async () => {
+  pressEnd();
+  const j = await post('/api/estop');
+  setMsg($('msg'), (j.errors && j.errors.length)
+    ? 'Durduruldu, bazı komutlar geçmedi: ' + j.errors.join(' / ')
+    : 'Durduruldu', (j.errors && j.errors.length) ? 'err' : 'ok');
+  refreshState();
+});
+
+/* ---------- Temel komutlar ---------- */
+
+['start', 'stop', 'home'].forEach(cmd => {
+  $(cmd).addEventListener('click', async () => {
+    setMsg($('msg'), 'Gönderiliyor…');
+    const j = await post('/api/' + cmd);
+    setMsg($('msg'), j.ok ? 'Komut gönderildi' : j.error, j.ok ? 'ok' : 'err');
+    setTimeout(refreshState, 1200);
+  });
+});
+
+/* ---------- Kayıt ---------- */
+
+let isRecording = false;
+
+function setRecordingUI(active, steps) {
+  isRecording = active;
+  $('recBtn').textContent = active ? '⏹ Kaydı bitir' : '⏺ Kaydet';
+  $('recBtn').classList.toggle('live', active);
+  if (active) setMsg($('recStatus'), `Kayıtta — ${steps} adım. Rotayı sür, sonra bir ad verip kaydet.`);
+}
+
+$('recBtn').addEventListener('click', async () => {
+  if (!isRecording) {
+    await post('/api/record/start');
+    setRecordingUI(true, 0);
+  } else {
+    const j = await post('/api/record/stop');
+    setRecordingUI(false, 0);
+    setMsg($('recStatus'), `Kayıt bitti — ${j.steps} adım. Ad verip kaydedebilirsin.`);
+  }
+});
+
+$('recSave').addEventListener('click', async () => {
+  const name = $('routeName').value.trim();
+  if (!name) { setMsg($('recStatus'), 'Önce bir rota adı yaz.', 'err'); $('routeName').focus(); return; }
+  const j = await post('/api/record/save', { name });
+  setRecordingUI(false, 0);
+  setMsg($('recStatus'), j.ok ? `Kaydedildi — ${j.steps} adım` : j.error, j.ok ? 'ok' : 'err');
+  if (j.ok) { $('routeName').value = ''; loadRoutes(); }
+});
+
+$('recCancel').addEventListener('click', async () => {
+  await post('/api/record/cancel');
+  setRecordingUI(false, 0);
+  setMsg($('recStatus'), 'Kayıt silindi');
+});
+
+/* ---------- Rotalar ---------- */
+
+async function loadRoutes() {
+  let json;
+  try {
+    json = await (await fetch('/api/routes')).json();
+  } catch (e) {
+    setMsg($('playStatus'), 'Rotalar okunamadı: ' + e, 'err');
+    return;
+  }
+  const list = $('routeList');
+  const names = Object.keys(json.routes || {});
+  list.textContent = '';
+  if (!names.length) {
+    const p = document.createElement('p');
+    p.className = 'empty';
+    p.textContent = 'Henüz rota yok. Kaydet\'e basıp süpürgeyi sür, sonra rotayı adlandır.';
+    list.appendChild(p);
+    return;
+  }
+  // textContent kullanıyoruz: rota adındaki tırnak veya < > işareti paneli bozmaz.
+  names.forEach(name => {
+    const item = document.createElement('div');
+    item.className = 'route-item';
+
+    const label = document.createElement('div');
+    label.className = 'route-name';
+    label.textContent = name + ' ';
+    const small = document.createElement('small');
+    small.textContent = `${json.routes[name]} adım`;
+    label.appendChild(small);
+
+    const actions = document.createElement('div');
+    const play = document.createElement('button');
+    play.textContent = '▶ Git';
+    play.dataset.play = name;
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.textContent = 'Sil';
+    del.dataset.del = name;
+    actions.append(play, del);
+
+    item.append(label, actions);
+    list.appendChild(item);
+  });
+}
+
+$('routeList').addEventListener('click', async (e) => {
+  const play = e.target.closest('[data-play]');
+  const del = e.target.closest('[data-del]');
+  if (play) {
+    const name = play.dataset.play;
+    const j = await post('/api/routes/play/' + encodeURIComponent(name));
+    setMsg($('playStatus'), j.ok ? `"${name}" oynatılıyor…` : j.error, j.ok ? '' : 'err');
+    refreshState();
+  } else if (del) {
+    const name = del.dataset.del;
+    if (!confirm(`"${name}" rotası silinsin mi?`)) return;
+    await fetch('/api/routes/' + encodeURIComponent(name), { method: 'DELETE' });
+    loadRoutes();
+  }
+});
+
+/* ---------- Durum (tek istek: durum + kayıt + oynatma) ---------- */
+
+async function refreshState() {
+  let j;
+  try {
+    j = await (await fetch('/api/state')).json();
+  } catch (e) {
+    setMsg($('msg'), 'Panele bağlanılamıyor: ' + e, 'err');
+    return;
+  }
+
+  const d = j.status;
+  if (d) {
+    $('battery').textContent = (d.battery ?? '--') + '%';
+    $('stale').textContent = (j.status_age !== null && j.status_age > 10)
+      ? `${Math.round(j.status_age)} sn önce` : '';
+    const rows = [
+      ['Durum', d.error ?? '—'],
+      ['Su seviyesi', d.water_level ?? '—'],
+      ['Son temizlik', (d.clean_area ?? '—') + ' m²'],
+      ['Fırça ömrü', (d.main_brush_life ?? '—') + '%']
+    ];
+    $('details').textContent = '';
+    rows.forEach(([k, v]) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const a = document.createElement('span'); a.textContent = k;
+      const b = document.createElement('span'); b.textContent = v;
+      row.append(a, b);
+      $('details').appendChild(row);
+    });
+  } else if (j.status_error) {
+    setMsg($('msg'), 'Süpürgeye ulaşılamıyor: ' + j.status_error, 'err');
+  }
+
+  if (j.recording) setRecordingUI(j.recording.active, j.recording.steps);
+
+  const p = j.playback || {};
+  if (p.playing) {
+    setMsg($('playStatus'), `"${p.route}" oynatılıyor — adım ${p.step}/${p.total}`);
+  } else if (p.message) {
+    setMsg($('playStatus'), p.message);
+  }
+}
+
+refreshState();
+loadRoutes();
+setInterval(refreshState, POLL_MS);
+</script>
+</body>
+</html>
